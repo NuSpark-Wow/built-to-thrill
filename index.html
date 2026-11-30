@@ -189,6 +189,19 @@ button{font-family:inherit;cursor:pointer}
 .ride-cta small{display:block;font-size:13px;font-weight:600;opacity:.9}
 .ride-cta.ready{animation:readyGlow 1.6s ease-in-out infinite}
 .bigbtn.ride-now{background:#f76707;box-shadow:0 3px 0 #c2410c}
+.snd-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.snd-bar button{border:2px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font-weight:800;font-size:14px;color:var(--soft)}
+.snd-bar button.on{border-color:#f76707;color:#e8590c;background:#fff4e6}
+.snd-vol{display:flex;align-items:center;gap:6px;font-size:16px}.snd-vol input{width:120px;accent-color:#f76707}
+#walkAgain{margin-left:auto}
+.walkbar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#ffd43b;color:#0f172a;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-weight:800}
+.walkbar button{border:0;background:#0f172a;color:#fff;border-radius:10px;padding:8px 14px;font-weight:800}
+.walk-glow{box-shadow:0 0 0 4px #ffd43b,0 0 24px rgba(255,212,59,.8) !important;border-radius:14px;transition:box-shadow .3s}
+.sim-explain{background:#e7f5ff;border:2px solid #4dabf7;border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.sim-explain b{font-size:17px}.sim-explain p{margin:6px 0 10px;font-family:'Source Serif 4',Georgia,serif;font-size:16px;line-height:1.5}
+.sim-explain button{border:0;border-radius:10px;padding:9px 16px;font-weight:800;background:#1c7ed6;color:#fff}
+.chal{margin-top:12px;background:#f8f9fa;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.chal b{font-size:15px}.chal ul{margin:6px 0 0;padding:0;list-style:none}.chal li{margin:5px 0;font-weight:700;font-size:14.5px;color:var(--soft)}.chal li.done{color:#2b8a3e}
 .eng{margin:10px 4px 4px;padding:14px 16px;border-radius:14px;background:#fff;color:var(--ink)}
 .eng-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
 .eng-head b{font-size:18px}.eng-head span{color:var(--soft);font-weight:600;font-size:14px}
@@ -497,10 +510,21 @@ button{font-family:inherit;cursor:pointer}
     </div>
     <button class="ride-cta hide" id="rideCta" type="button">🎢 Now let's ride it! <small>Ride it, then test your own design</small></button>
     <div class="eng hide" id="eng">
+      <div class="walkbar hide" id="walkBar"><span id="walkNote">Quick tour</span><button id="walkSkip" type="button">Skip the tour ›</button></div>
+      <div class="sim-explain hide" id="simExplain"><b id="seT"></b><p id="seP"></p><button id="seClose" type="button">▶ Keep riding</button></div>
+      <div class="snd-bar">
+        <button id="sfxBtn" class="on" type="button">🔊 Ride sounds: On</button>
+        <button id="vceBtn" class="on" type="button">🗣 Engineer: On</button>
+        <label class="snd-vol">🔉<input id="sndVol" type="range" min="0" max="1" step="0.05" value="0.7" aria-label="Sound volume">🔊</label>
+        <button id="walkAgain" type="button">🎓 Show me around</button>
+      </div>
       <div class="eng-head"><b>🎛️ Engineer's controls</b><span>Change the design, then test-ride it</span></div>
       <div class="eng-body">
         <div class="eng-sliders" id="engSliders"></div>
-        <div class="verdict" id="verdict" aria-live="polite"></div>
+        <div>
+          <div class="verdict" id="verdict" aria-live="polite"></div>
+          <div class="chal" id="chal"><b>🎯 Engineer challenges</b><ul id="chalList"></ul></div>
+        </div>
       </div>
       <div class="eng-btns"><button id="engGo" type="button">▶ Test ride</button><button id="engReset" type="button">↺ Back to normal</button></div>
     </div>
@@ -567,7 +591,7 @@ button{font-family:inherit;cursor:pointer}
 (() => {
 const $ = id => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
-const STARTERS = ["Why are coaster loops shaped like teardrops?","How do magnetic brakes stop a ride with no contact?","Why do you feel weightless on a drop tower?","How are rides inspected every morning?"];
+const STARTERS = ["How do coaster wheels lock onto the track?","Why are coaster loops shaped like teardrops?","How do launch coasters go 0 to 100 mph so fast?","How do magnetic brakes stop a ride with no contact?","Why do you feel weightless on a drop tower?","How are rides inspected every morning?"];
 
 let lesson = null, busy = false, followUp = "", reqId = 0, lastQuestion = "", figs = [];
 let narrStarted = false, narrTimer = 0, pStarts = [], lastCi = -1, pendingMore = null, audioP = null, silentMode = false;
@@ -580,7 +604,7 @@ function track(name, data){ try { window.va("event", { name, data }); } catch(e)
 function toast(msg){ const el = $("toast"); el.textContent = msg; el.classList.add("on"); setTimeout(() => el.classList.remove("on"), 2200); }
 
 function renderStarters(){
-  const pool = [...STARTERS].sort(() => Math.random() - .5).slice(0, 3);
+  const pool = [...STARTERS];   // all 6
   const box = $("starters"); box.innerHTML = "";
   const lab = document.createElement("span"); lab.className = "lab"; lab.textContent = "Try:"; box.appendChild(lab);
   pool.forEach(q => { const b = document.createElement("button"); b.className = "chip"; b.textContent = q; b.onclick = () => { unlock(); $("q").value = q; ask(); }; box.appendChild(b); });
@@ -874,6 +898,11 @@ function doStart(){
   beginNarration();
   if (typeof studyUI === "function") studyUI();
 }
+// a brand-new drawing can take a minute or two the first time; keep the visitor posted, then start anyway
+function slowValve(){
+  if (!groups.length && !boardDone) { $("thinkText").textContent = "✏️ Still drawing the blueprint… almost there"; narrTimer = setTimeout(startNarration, 40000); return; }
+  startNarration();
+}
 function startNarration(){
   if (startGateOn()) { markStartReady(); return; }   // first lesson: wait for the ▶ Start tap
   beginNarration();
@@ -932,7 +961,8 @@ async function ask(text, context, opts){
   if (!text && photo && !context && !opts.more) { opts.image = photo; if (!question) question = EXPLAIN_PIC; }
   if (!question || busy) return;
   if (!opts.more) pendingMore = null;
-  if (text) $("q").value = text;
+  if (text && !opts.quiet) $("q").value = text;
+  if (opts.quiet) $("q").value = "";
   const my = ++reqId;
   busy = true; $("go").disabled = true; $("go").classList.remove("ready");
   stopVoice(); $("thinkText").textContent = "Thinking..."; $("thinking").classList.add("on");
@@ -976,7 +1006,7 @@ async function ask(text, context, opts){
 
   if (data.type !== "lecture") { boardOff = true; $("thinking").classList.remove("on"); return; }
   $("thinkText").textContent = "Drawing Fig. 1..."; $("thinking").classList.add("on");
-  if (!silentMode) narrTimer = setTimeout(startNarration, 45000);   // safety valve if a figure is slow
+  if (!silentMode) narrTimer = setTimeout(slowValve, 100000);   // safety valve if a figure is slow
   const parts = (data.answer || []).map(x => typeof x === "string" ? { heading: "", text: x } : x);
   const a = parts.map(x => ((x.heading ? x.heading + ": " : "") + (x.text || "")).trim()).filter(Boolean).slice(0, 5).map(x => x.slice(0, 900)).join("\n");
   let total = 0;
@@ -1399,7 +1429,7 @@ function studyUI(){
   if (simMode && !handMode) {
     const S = ParkSim.state(), running = S.run && !S.paused, held = S.run && S.paused;
     bp.disabled = !running; bc.disabled = !held; bp.classList.toggle("on", held); bc.textContent = "▶ Continue"; bc.classList.remove("ready");
-    be.disabled = true;
+    be.disabled = false;
   }
   if (handMode) { bp.disabled = true; bc.disabled = true; be.disabled = true; bp.classList.remove("on"); }
   if (startGateOn()) { const sl = startLabels(); bc.disabled = !startReady; bc.textContent = startReady ? sl[0] : sl[1]; bc.classList.toggle("ready", startReady); bc.classList.remove("on"); bp.disabled = true; bp.classList.remove("on"); }
@@ -1422,6 +1452,7 @@ $("bCont").onclick = () => {
 };
 // Explain this picture: a little more about every word and symbol on the current figure, and why it matters
 var explainFor = null;
+$("bExplain").addEventListener("click", e => { if (simMode) { e.stopImmediatePropagation(); unlock(); explainRide(); } }, true);
 $("bExplain").onclick = async () => {
   const g = groups[shown - 1]; if (!g) return;
   const box = $("explain");
@@ -1788,7 +1819,7 @@ async function loadImage(q){
 // then the lecture's own figure comes back and the voice picks up right where it stopped.
 var handMode = false, handSave = null, handReq = 0, handNode = null, handG = null, handBack = "";
 var handAnswerDone = false, handFigPending = false, handFigAt = 0, handWaitT = 0, backT = 0;
-function handReady(){ if (simMode && curRide) return true; return !!lesson && lesson.type === "lecture" && groups.length > 0 && !startGateOn(); }
+function handReady(){ return true; }   // always ready: ask the engineer anything, any time
 function spokenSoFar(){ if (simMode && curRide) { const v = ParkSim.check(curRide, simParams); return "The learner is on the Ride & Test screen for the " + rideName() + ", testing their own design (" + ParkSim.rides[curRide].params.map(q => q.label + ": " + fmtParam(q, simParams[q.id])).join(", ") + "). Result: " + v.title + ". " + v.text; } const end = lastCi === Infinity ? speech.length : Math.max(0, lastCi); return speech.slice(Math.max(0, end - 2500), end || speech.length); }
 function raiseHand(){
   if (handMode) { $("hq").focus(); return; }
@@ -1799,7 +1830,7 @@ function raiseHand(){
   if (speaking && lastAudio && srcNode) offset = (srcNode._el && voiceEl) ? voiceEl.currentTime : (ctx ? ctx.currentTime - playT0 : null);
   const ci = lastCi === Infinity ? null : Math.max(0, lastCi);
   handSave = { idx: Math.max(0, shown - 1), manual, offset, ci, wasSpeaking: speaking, prevText: spokenSoFar(), sim: simMode, simRunning: ParkSim.isRunning() };
-  if (simMode) ParkSim.pause();
+  if (simMode) { ParkSim.pause(); stopRideVoice(); }
   if (speaking) stopVoice();
   handMode = true; manual = true; flipStopped = true; boardHeld = false; clearTimeout(pumpTimer); clearSpot();
   if (explainFor) { $("explain").classList.add("hide"); explainFor = null; $("bExplain").textContent = "📖 Explain this picture"; }
@@ -2004,7 +2035,7 @@ function renderGate(){
   ParkSim.order.forEach(k => {
     const R = ParkSim.rides[k], b = document.createElement("button");
     b.type = "button"; b.className = "ride-tile"; b.dataset.k = k;
-    b.innerHTML = '<span class="rt-e"></span><b></b><small></small><em>Ride it ›</em>';
+    b.innerHTML = '<span class="rt-e"></span><b></b><small></small><em>Start the tour ›</em>';
     b.querySelector(".rt-e").textContent = R.emoji; b.querySelector("b").textContent = R.name; b.querySelector("small").textContent = R.blurb;
     b.onclick = () => { unlock(); openRide(k); };
     box.appendChild(b);
@@ -2024,7 +2055,7 @@ function setStage(s){
   simMode = s === "sim";
   document.querySelector(".board-wrap").classList.toggle("sim-on", simMode);
   $("eng").classList.toggle("hide", !simMode || curStep !== "ride");
-  if (!simMode) { ParkSim.stop(); $("simEnd").classList.add("hide"); }
+  if (!simMode) { ParkSim.stop(); $("simEnd").classList.add("hide"); if (typeof stopRideVoice === "function") stopRideVoice(); if (walk.on) endWalk(); }
   if (typeof studyUI === "function") studyUI();
 }
 function openRide(k){
@@ -2037,7 +2068,7 @@ function startTour(){
   if (!curRide) return;
   curStep = "tour"; ParkSim.stop(); setStage("board"); setStepUI();
   $("rideCta").classList.remove("ready");
-  ask(PARK_Q[curRide], "", { scroll: true });
+  ask(PARK_Q[curRide], "", { scroll: true, quiet: true });
 }
 function startRide(){
   if (!curRide) return;
@@ -2054,11 +2085,13 @@ function startRide(){
    ["Good to know", "These are real physics formulas, simplified (no wind, simple friction), so the numbers land close to real rides but not exactly. Tap ✋ Raise hand any time to ask the engineer a question."]
   ].forEach(x => { const h = document.createElement("h4"); h.textContent = x[0]; const p = document.createElement("p"); p.textContent = x[1]; $("read").append(h, p); });
   ["playrow","side","deepCard"].forEach(id => $(id).classList.add("hide"));
-  renderSliders(); ParkSim.load(curRide, simParams); updateVerdict();
+  renderSliders(); ParkSim.load(curRide, simParams); updateVerdict(); renderChal(); resetRideSound(); sndInit();
+  $("simExplain").classList.add("hide");
   $("caption").innerHTML = ""; const b = document.createElement("b"); b.textContent = R.emoji + " Ride & Test: "; $("caption").append(b, document.createTextNode(R.name));
   $("simEnd").classList.add("hide");
-  ParkSim.play(); studyUI();
   try { toBoard(); } catch(e) {}
+  if (!walk.done) startWalk(); else { ParkSim.play(); rideSay(R.intro, true); }
+  studyUI();
   track("ride_test", { ride: curRide });
 }
 function fmtParam(q, v){ if (q.zero && v === 0) return q.zero; if (q.fmt) return q.fmt(v); return v + (q.unit ? " " + q.unit : ""); }
@@ -2096,10 +2129,11 @@ ParkSim.onEnd(st => {
   $("seTitle").textContent = "🏁 " + v.title;
   $("seText").textContent = "Top speed " + Math.round((st.topV || 0) * 0.681818) + " mph · Strongest push " + (st.maxG || 1).toFixed(1) + " G";
   $("simEnd").classList.remove("hide"); studyUI();
+  checkChal();
 });
-$("seAgain").onclick = () => { unlock(); $("simEnd").classList.add("hide"); ParkSim.load(curRide, simParams); ParkSim.play(); studyUI(); };
+$("seAgain").onclick = () => { unlock(); resetRideSound(); $("simEnd").classList.add("hide"); ParkSim.load(curRide, simParams); ParkSim.play(); studyUI(); };
 $("seDesign").onclick = () => { $("simEnd").classList.add("hide"); try { $("eng").scrollIntoView({ behavior: "smooth", block: "center" }); } catch(e) {} };
-$("engGo").onclick = () => { unlock(); $("simEnd").classList.add("hide"); ParkSim.load(curRide, simParams); ParkSim.play(); studyUI(); };
+$("engGo").onclick = () => { unlock(); resetRideSound(); stopRideVoice(); $("simExplain").classList.add("hide"); $("simEnd").classList.add("hide"); ParkSim.load(curRide, simParams); ParkSim.play(); studyUI(); };
 $("engReset").onclick = () => { simParams = ParkSim.defaults(curRide); renderSliders(); ParkSim.load(curRide, simParams); updateVerdict(); $("simEnd").classList.add("hide"); studyUI(); };
 $("stepTour").onclick = () => { unlock(); startTour(); };
 $("stepRide").onclick = () => startRide();
@@ -2111,20 +2145,253 @@ function parkBeforeAsk(){ if (simMode) { setStage("board"); if (curStep === "rid
 // when the tour is over, the "Now let's ride it!" button lights up
 function parkTourDone(){ if (curStep === "tour") { $("rideCta").classList.add("ready"); } }
 // photos across the top: one real, free-to-share photo per ride type
-async function loadBanner(){
-  const qs = ["roller coaster", "ferris wheel", "carousel", "water slide", "drop tower ride", "bumper cars"];
+// photos across the top: 6 hand-picked, free-to-use (CC0) ride photos from Wikimedia Commons
+var BANNER = [
+  ["https://thumb.wikimedia.org/wikipedia/commons/thumb/9/98/Olympia_Looping_-_steel_roller_coaster.jpg/960px-Olympia_Looping_-_steel_roller_coaster.jpg", "Roller coaster loops (Olympia Looping)", "Spielvogel"],
+  ["https://thumb.wikimedia.org/wikipedia/commons/thumb/4/43/Ferris_Wheel_and_Moon_Together_in_the_Annual_Fair_at_Vidisha.jpg/960px-Ferris_Wheel_and_Moon_Together_in_the_Annual_Fair_at_Vidisha.jpg", "Ferris wheel", "Kaushlendrapathe"],
+  ["https://thumb.wikimedia.org/wikipedia/commons/thumb/1/19/Sunny_Day_Carousel_at_SeaWorld_Orlando.jpg/960px-Sunny_Day_Carousel_at_SeaWorld_Orlando.jpg", "Carousel", "HyenaWaltz"],
+  ["https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Water_park_rides%2C_Elitch_Gardens_Theme_Park%2C_Denver%2C_2009.jpg/960px-Water_park_rides%2C_Elitch_Gardens_Theme_Park%2C_Denver%2C_2009.jpg", "Water slides", "DimiTalen"],
+  ["https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Victoria_Freefall_im_Serengetipark.jpg/960px-Victoria_Freefall_im_Serengetipark.jpg", "Drop tower", "DerRaser"],
+  ["https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b4/Bumper_Cars_in_Lazkao.jpg/960px-Bumper_Cars_in_Lazkao.jpg", "Bumper cars", "Jolaus"]
+];
+function loadBanner(){
   const box = $("banner"); if (!box) return;
-  qs.forEach((q, i) => {
+  BANNER.forEach(b => {
     const t = document.createElement("div"); t.className = "bn"; box.appendChild(t);
-    fetch("/api/images?q=" + encodeURIComponent(q)).then(r => r.json()).then(d => {
-      if (!d || !d.image) return;
-      const img = new Image(); img.alt = d.image.title || q; img.onload = () => t.classList.add("ok");
-      img.src = d.image.src; img.title = (d.image.title ? d.image.title + " · " : "") + "Credit: " + (d.image.credit || "") + " · " + (d.image.license || "");
-      t.appendChild(img);
-    }).catch(() => {});
+    const img = new Image(); img.alt = b[1]; img.onload = () => t.classList.add("ok");
+    img.src = b[0]; img.title = b[1] + " · Photo: " + b[2] + " · CC0 · Wikimedia Commons";
+    t.appendChild(img);
   });
 }
 ParkSim.attach($("simCv"));
+/* ==========================================================================================
+   🔊 RIDE SOUNDS + 🗣 THE ENGINEER'S VOICE + 🎓 WALKTHROUGH + 📖 EXPLAIN + 🎯 CHALLENGES (Ride & Test)
+   Sound effects are made right in the browser (no files, no cost). The engineer's lines use the
+   same voice as the tour, a few short lines per ride, kept for the visit so each one is made once.
+   ========================================================================================== */
+var snd = { fx: true, voice: true, vol: 0.7, ctx: null, master: null, noise: null, wind: null, windGain: null, last: {}, lastSay: "", sayAt: 0, voiceBusy: false, cache: new Map(), music: 0 };
+function sndInit(){
+  if (snd.ctx) { if (snd.ctx.state === "suspended") snd.ctx.resume(); return true; }
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+    snd.ctx = new AC(); snd.master = snd.ctx.createGain(); snd.master.gain.value = snd.vol; snd.master.connect(snd.ctx.destination);
+    // a loop of noise, shaped into wind
+    const len = snd.ctx.sampleRate * 2, buf = snd.ctx.createBuffer(1, len, snd.ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    snd.noise = buf;
+    const src = snd.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const f = snd.ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 500;
+    snd.windGain = snd.ctx.createGain(); snd.windGain.gain.value = 0;
+    src.connect(f).connect(snd.windGain).connect(snd.master); src.start(); snd.wind = f;
+    return true;
+  } catch(e) { return false; }
+}
+function sndOut(){ return snd.master; }
+function tone(freq, dur, type, vol, when){
+  if (!snd.fx || !sndInit()) return;
+  const t = snd.ctx.currentTime + (when || 0), o = snd.ctx.createOscillator(), g = snd.ctx.createGain();
+  o.type = type || "sine"; o.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.2, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(sndOut()); o.start(t); o.stop(t + dur + 0.05);
+}
+function burst(dur, freq, vol, type){
+  if (!snd.fx || !sndInit()) return;
+  const t = snd.ctx.currentTime, s = snd.ctx.createBufferSource(), f = snd.ctx.createBiquadFilter(), g = snd.ctx.createGain();
+  s.buffer = snd.noise; f.type = type || "bandpass"; f.frequency.value = freq; f.Q.value = 0.8;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f).connect(g).connect(sndOut()); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+}
+var SFX = {
+  click(){ tone(1800, 0.03, "square", 0.08); tone(900, 0.04, "square", 0.05, 0.01); },   // the anti-rollback "clack"
+  hiss(){ burst(0.6, 3500, 0.12, "highpass"); },
+  splash(){ burst(1.2, 900, 0.5); burst(0.8, 2500, 0.25, "highpass"); },
+  thump(){ tone(90, 0.25, "sine", 0.6); burst(0.15, 400, 0.4); },
+  clunk(){ tone(140, 0.15, "square", 0.25); tone(70, 0.3, "sine", 0.4, 0.02); },
+  launch(){ if (!snd.fx || !sndInit()) return; const t = snd.ctx.currentTime, o = snd.ctx.createOscillator(), g = snd.ctx.createGain(); o.type = "sawtooth"; o.frequency.setValueAtTime(80, t); o.frequency.exponentialRampToValueAtTime(900, t + 2.5); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.1); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.8); o.connect(g).connect(sndOut()); o.start(t); o.stop(t + 3); },
+  ding(){ tone(880, 0.3, "sine", 0.2); tone(1320, 0.4, "sine", 0.18, 0.12); }
+};
+// carousel / Ferris wheel: a little band-organ tune
+var TUNE = [523, 659, 784, 659, 587, 698, 880, 698, 523, 659, 784, 1047, 988, 784, 659, 587];
+function musicTick(t){
+  if (!snd.fx) return;
+  const step = Math.floor(t / 0.28);
+  if (step !== snd.music) { snd.music = step; const n = TUNE[step % TUNE.length]; tone(n, 0.25, "triangle", 0.09); if (step % 2 === 0) tone(n / 2, 0.3, "sine", 0.06); }
+}
+// called on every frame of the ride
+function rideSound(st, key){
+  if (!simMode || !snd.ctx) { if (snd.windGain) snd.windGain.gain.value = 0; return; }
+  const L = snd.last, v = Math.abs(st.v || 0), running = ParkSim.isRunning();
+  // wind grows with speed
+  const w = (snd.fx && running) ? Math.min(0.35, v / 180) : 0;
+  snd.windGain.gain.setTargetAtTime(w, snd.ctx.currentTime, 0.1);
+  if (snd.wind) snd.wind.frequency.setTargetAtTime(300 + v * 12, snd.ctx.currentTime, 0.1);
+  if (!running) return;
+  const mode = st.mode || st.phase || "";
+  if (mode === "lift" && (key === "coaster" || key === "flume") && (st.t - (L.clickT || 0)) > 0.16) { L.clickT = st.t; SFX.click(); }
+  if (key === "drop" && st.phase === "lift" && (st.t - (L.clickT || 0)) > 0.5) { L.clickT = st.t; tone(120, 0.4, "sine", 0.05); }
+  if (mode !== L.mode) {
+    if (mode === "brake") SFX.hiss();
+    if (mode === "launch") SFX.launch();
+    if (mode === "water") SFX.splash();
+    if (key === "drop" && mode === "fall") SFX.clunk();
+    L.mode = mode;
+  }
+  if (key === "bumper") { const hit = st.hit > 0.5; if (hit && !L.hit) SFX.thump(); L.hit = hit; }
+  if (key === "carousel" || key === "ferris") musicTick(st.t);
+  if (key === "funhouse" && (st.t - (L.clickT || 0)) > 0.9) { L.clickT = st.t; tone(200 + Math.random() * 300, 0.35, "triangle", 0.05); }
+}
+function resetRideSound(){ snd.last = {}; snd.music = -1; }
+// the engineer says what's happening, at most one line every few seconds
+async function rideSay(text, force){
+  if (!text || !snd.voice || voicePref === "mute" || handMode) return;
+  const now = Date.now();
+  if (!force && (text === snd.lastSay || now - snd.sayAt < 3800 || snd.voiceBusy)) return;
+  snd.lastSay = text; snd.sayAt = now; snd.voiceBusy = true;
+  try {
+    let buf = snd.cache.get(text);
+    if (!buf && !voiceOff && ctx) {
+      const r = await fetch("/api/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, voice: voicePref, speed: speedPref }) });
+      if (r.ok) { const dd = await r.json(); const bytes = Uint8Array.from(atob(dd.audio), c => c.charCodeAt(0)); buf = await ctx.decodeAudioData(bytes.buffer); snd.cache.set(text, buf); }
+    }
+    if (buf && simMode && !handMode) {
+      if (ctx.state === "suspended") await ctx.resume();
+      const n = ctx.createBufferSource(); n.buffer = buf; const g = ctx.createGain(); g.gain.value = Math.max(0.15, snd.vol + 0.3);
+      n.connect(g).connect(leveled(buf)); snd.voiceNode = n;
+      n.onended = () => { snd.voiceBusy = false; snd.voiceNode = null; };
+      n.start(); return true;
+    }
+  } catch(e) {}
+  snd.voiceBusy = false;
+  return false;
+}
+function stopRideVoice(){ try { if (snd.voiceNode) { snd.voiceNode.onended = null; snd.voiceNode.stop(); } } catch(e) {} snd.voiceNode = null; snd.voiceBusy = false; }
+ParkSim.onFrame((st, key) => {
+  rideSound(st, key);
+  if (simMode && ParkSim.isRunning() && st.say && !walk.on) rideSay(st.say);
+});
+// the sound controls
+$("sfxBtn").onclick = () => { snd.fx = !snd.fx; $("sfxBtn").classList.toggle("on", snd.fx); $("sfxBtn").textContent = snd.fx ? "🔊 Ride sounds: On" : "🔇 Ride sounds: Off"; if (snd.fx) sndInit(); };
+$("vceBtn").onclick = () => { snd.voice = !snd.voice; $("vceBtn").classList.toggle("on", snd.voice); $("vceBtn").textContent = snd.voice ? "🗣 Engineer: On" : "🤐 Engineer: Off"; if (!snd.voice) stopRideVoice(); };
+$("sndVol").oninput = () => { snd.vol = parseFloat($("sndVol").value); if (snd.master) snd.master.gain.value = snd.vol; };
+
+/* ---------- 🎓 The walkthrough: the first time you open Ride & Test, the engineer points out each part ---------- */
+var walk = { on: false, done: false, i: 0, t: 0 };
+var WALK = [
+  { hl: { x: 4, y: 4, w: 792, h: 492 }, text: "This is the ride, seen from the side.\nWatch it run from start to finish.", say: "Here's the ride, seen from the side. Watch it run from start to finish." },
+  { hl: { x: 8, y: 8, w: 204, h: 82 }, text: "Speed and height, live.", say: "Top left, you get your speed and height, live." },
+  { hl: { x: 648, y: 8, w: 144, h: 106 }, text: "The G-meter: how heavy you feel.\n1 G is sitting still. 0 G is weightless.", say: "The G-meter shows how heavy you feel. One G is sitting still. Zero G is weightless." },
+  { hl: { x: 200, y: 440, w: 400, h: 52 }, text: "What's happening right now.", say: "Down here, I'll tell you what's happening as it happens." },
+  { dom: "eng", text: "Your turn: change the design,\nthen tap Test ride.", say: "Then it's your turn. Change the design below, tap Test ride, and see if your riders make it." },
+  { dom: "chal", text: "", say: "And try the two engineer challenges. Let's ride!" }
+];
+function walkStep(){
+  if (!walk.on) return;
+  const s = WALK[walk.i];
+  document.querySelectorAll(".walk-glow").forEach(e => e.classList.remove("walk-glow"));
+  if (!s) { endWalk(); return; }
+  if (s.hl) ParkSim.highlight(Object.assign({}, s.hl, { text: s.text })); else ParkSim.highlight(null);
+  if (s.dom) { const el = $(s.dom); if (el) { el.classList.add("walk-glow"); try { el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch(e) {} } }
+  $("walkNote").textContent = "Quick tour " + (walk.i + 1) + " of " + WALK.length;
+  walkSpeak(s.say);
+}
+async function walkSpeak(text){
+  const my = walk.i;
+  let ms = Math.max(3200, text.split(/\s+/).length * 330);
+  const next = () => { if (walk.on && walk.i === my) { walk.i++; walkStep(); } };
+  if (snd.voice && voicePref !== "mute") {
+    snd.voiceBusy = false;
+    const played = await rideSay(text, true);
+    if (!played) { setTimeout(next, ms); return; }   // no voice available: give time to read
+    const wait = () => { if (!walk.on || walk.i !== my) return; if (snd.voiceBusy) setTimeout(wait, 250); else setTimeout(next, 500); };
+    setTimeout(wait, 600); return;
+  }
+  setTimeout(next, ms);
+}
+function startWalk(){
+  walk.on = true; walk.i = 0; ParkSim.pause();
+  $("walkBar").classList.remove("hide");
+  try { document.querySelector(".board-wrap").scrollIntoView({ behavior: "smooth", block: "start" }); } catch(e) {}
+  walkStep();
+}
+function endWalk(){
+  walk.on = false; walk.done = true; ParkSim.highlight(null); stopRideVoice();
+  document.querySelectorAll(".walk-glow").forEach(e => e.classList.remove("walk-glow"));
+  $("walkBar").classList.add("hide");
+  if (simMode) { try { document.querySelector(".board-wrap").scrollIntoView({ behavior: "smooth", block: "start" }); } catch(e) {} ParkSim.load(curRide, simParams); ParkSim.play(); resetRideSound(); }
+  studyUI();
+}
+$("walkSkip").onclick = () => endWalk();
+$("walkAgain").onclick = () => { unlock(); sndInit(); stopRideVoice(); ParkSim.stop(); startWalk(); };
+
+/* ---------- 📖 Explain this picture, on the ride: what's happening right now, with your live numbers ---------- */
+async function explainRide(){
+  const S = ParkSim.state(), st = S.st; if (!st || !curRide) return;
+  ParkSim.pause(); stopRideVoice(); studyUI();
+  const R = ParkSim.rides[curRide];
+  const facts = "The " + R.name + " simulator is paused. Right now: speed " + Math.round(Math.abs(st.v || 0) * 0.681818) + " mph" +
+    (st.height != null ? ", height " + Math.round(st.height) + " ft" : "") + ", the rider feels " + (st.G == null ? 1 : st.G).toFixed(1) + " G" +
+    (st.say ? ', and the screen says: "' + st.say + '"' : "") + ". The design: " + R.params.map(q => q.label + " " + fmtParam(q, simParams[q.id])).join(", ") + ".";
+  const box = $("simExplain"); box.classList.remove("hide");
+  $("seT").textContent = "📖 What's happening right now"; $("seP").textContent = "The engineer is looking…";
+  try { box.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch(e) {}
+  let d = null;
+  try {
+    const r = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ part: "hand", question: "Explain what is happening on the ride right now, using these live numbers, and why the rider feels this way. Keep it simple and fun.", context: R.name, prev: facts }) });
+    if (r.ok) d = await r.json();
+  } catch(e) {}
+  $("seP").textContent = d && d.answer ? d.answer : "Couldn't get that one. Tap ▶ Continue to keep riding.";
+  if (d && d.answer && snd.voice) { snd.lastSay = ""; snd.voiceBusy = false; rideSay(d.answer, true); }
+}
+$("seClose").onclick = () => { $("simExplain").classList.add("hide"); stopRideVoice(); ParkSim.resume(); studyUI(); };
+
+/* ---------- 🎯 Engineer challenges: 2 per ride, checked after each test ride (for this visit only) ---------- */
+var CHAL = {
+  coaster: [["Make the train fail the loop, then fix it so it's green", "fixit", r => r.v.title === "Didn't make it!"],
+            ["Build a coaster that tops 90 mph and is still green", "now", r => r.v.level === "good" && r.a.topV * 0.681818 >= 90]],
+  launch:  [["Cause a rollback, then fix it so it's green", "fixit", r => r.v.title === "Rollback!"],
+            ["Clear a tower 400 ft or taller with a green result", "now", r => r.v.level === "good" && r.p.h >= 400]],
+  drop:    [["Make the brakes too harsh, then fix them so it's green", "fixit", r => r.v.level === "bad"],
+            ["Get 3.5 seconds or more of free fall, still green", "now", r => r.v.level === "good" && r.a.tFree >= 3.5]],
+  ferris:  [["Spin it so fast riders float off their seats", "now", r => r.v.title === "Way too fast!"],
+            ["Build a giant wheel, 400 ft or more, that's still green", "now", r => r.v.level === "good" && r.p.d >= 400]],
+  swing:   [["Fly the swings out to 52 degrees or more, still green", "now", r => r.v.level === "good" && r.a.th >= 52 * Math.PI / 180],
+            ["Make it too extreme, then calm it down to green", "fixit", r => r.v.level === "bad"]],
+  bumper:  [["Make a crash so hard it's an 'Ouch!'", "now", r => r.v.level === "bad"],
+            ["Find a bumper that makes an 8 mph bump green", "now", r => r.v.level === "good" && r.p.v >= 8]],
+  flume:   [["Get everyone 'Soaked!' without going red", "now", r => r.v.title === "Soaked!"],
+            ["Make the splash too harsh, then fix it so it's green", "fixit", r => r.v.level === "bad"]],
+  carousel:[["Make it so wild riders would slide off", "now", r => r.v.level === "bad"],
+            ["Outside horse (25 ft+) going 8 mph or faster, not red", "now", r => r.v.level !== "bad" && r.p.r >= 25 && r.a.topV * 0.681818 >= 8]],
+  funhouse:[["Make everybody fall down", "now", r => r.v.level === "bad"],
+            ["Make it 'Perfectly confusing!' (green)", "now", r => r.v.level === "good"]],
+  slide:   [["Get stuck halfway, then fix it with more water", "fixit", r => r.v.title === "Stuck halfway!"],
+            ["Build a 'Speed slide!' over 38 mph", "now", r => r.v.title === "Speed slide!"]]
+};
+var chalState = {};   // ride -> [{done, seenBad}]
+function renderChal(){
+  const box = $("chalList"); if (!box || !curRide) return; box.innerHTML = "";
+  const st = chalState[curRide] || (chalState[curRide] = CHAL[curRide].map(() => ({ done: false, seen: false })));
+  CHAL[curRide].forEach((c, i) => {
+    const li = document.createElement("li"); li.className = st[i].done ? "done" : "";
+    li.textContent = (st[i].done ? "✅ " : (st[i].seen ? "🔧 " : "⬜ ")) + c[0] + (st[i].seen && !st[i].done ? " (now fix it!)" : "");
+    box.appendChild(li);
+  });
+}
+function checkChal(){
+  if (!curRide) return;
+  const p = Object.assign({}, simParams), v = ParkSim.check(curRide, p), a = ParkSim.analyze(curRide, p), r = { p, v, a };
+  const st = chalState[curRide] || (chalState[curRide] = CHAL[curRide].map(() => ({ done: false, seen: false })));
+  let won = false;
+  CHAL[curRide].forEach((c, i) => {
+    if (st[i].done) return;
+    if (c[1] === "now") { if (c[2](r)) { st[i].done = true; won = true; } }
+    else { if (c[2](r)) st[i].seen = true; else if (st[i].seen && v.level === "good") { st[i].done = true; won = true; } }
+  });
+  renderChal();
+  if (won) { SFX.ding(); toast("🎯 Challenge complete! Nice engineering."); }
+}
+
 renderGate(); loadBanner();
 
 /* ---------- welcome ---------- */

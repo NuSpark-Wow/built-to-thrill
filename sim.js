@@ -134,7 +134,9 @@
     // anti-rollback: the lift's ratchet catches a train that rolls back onto it
     var p2 = at(T.pts, st.s);
     if (st.v < 0 && p2.mode === "lift") { st.v = 0; st.rolledBack = true; }
-    if (st.v < 0) st.rolledBack = true;
+    if ((p2.mode === "water" || p2.mode === "current") && st.v < 0) st.v = 0;   // water never pushes you backward
+    if (st.v < -0.5 && p2.mode === "free" && !st.rolledBack) { st.rolledBack = true; st.rollT = st.t; }
+    if (st.rolledBack && st.t - st.rollT > 7) { st.stalled = true; return false; }   // it rolled back: show that, then end
     st.height = p2.y; st.th = p2.th;
     st.G = (st.v * st.v * p2.k) / g + Math.cos(p2.th);
     if (p.mode === "launch" && st.v < T.launchV) st.G = Math.hypot(1, T.launchA / g);   // launch pushes you back in your seat
@@ -173,7 +175,8 @@
         c.beginPath(); c.moveTo(X(a.x), Y(a.y)); c.lineTo(X(b.x), Y(b.y)); c.stroke();
       }
     }
-    if (look.labels) look.labels.forEach(function (L) { var q = at(pts, L[0]); c.font = "700 12px Inter, sans-serif"; c.fillStyle = "#1e293b"; c.fillText(L[1], X(q.x) + (L[2] || 6), Y(q.y) - 12); });
+    // name the parts of the ride right on the picture
+    (T.labels || (T.labels = autoLabels(pts))).forEach(function (L) { var q = at(pts, L[0]); tag(c, L[1], X(q.x), Y(q.y) - (L[2] || 22)); });
     // the train (or boat, or rider)
     var cars = look.cars || 3, gap = look.gap || 14;
     for (var k = 0; k < cars; k++) {
@@ -184,6 +187,27 @@
     }
     var me = at(pts, st.s), nx = -Math.sin(me.th), ny = Math.cos(me.th);
     forces(c, X(me.x) + nx * 18, Y(me.y) - ny * 18, st.G, Math.atan2(-ny, nx));
+  }
+  function tag(c, text, x, y) {
+    c.save(); c.font = "800 12px Inter, sans-serif";
+    var w = c.measureText(text).width + 14; x = Math.max(4, Math.min(W - w - 4, x - w / 2));
+    rr(c, x, y - 15, w, 20, 10); c.fillStyle = "rgba(255,255,255,.88)"; c.fill();
+    c.strokeStyle = "rgba(15,23,42,.25)"; c.lineWidth = 1; c.stroke();
+    c.fillStyle = "#0f172a"; c.fillText(text, x + 7, y - 1); c.restore();
+  }
+  function autoLabels(pts) {
+    var out = [], runs = [], cur = null;
+    pts.forEach(function (p) { if (!cur || cur.mode !== p.mode) { cur = { mode: p.mode, a: p.s, b: p.s, maxY: p.y, maxS: p.s }; runs.push(cur); } cur.b = p.s; if (p.y > cur.maxY) { cur.maxY = p.y; cur.maxS = p.s; } });
+    var name = { lift: "Lift hill (chain)", launch: "Launch track (motors)", brake: "Brake run (magnets)", water: "Splash pool" };
+    var lift = runs.filter(function (r) { return r.mode === "lift"; }).sort(function (u, v) { return (v.b - v.a) - (u.b - u.a); })[0];
+    if (lift && lift.b - lift.a > 60) out.push([(lift.a + lift.b) / 2, lift.maxY > 25 ? name.lift : "Station"]);
+    runs.forEach(function (r) { if (r.mode !== "lift" && name[r.mode] && r.b - r.a > 30) out.push([(r.a + r.b) / 2, name[r.mode]]); });
+    // the loop: a stretch where the track turns all the way over
+    for (var i = 1; i < pts.length; i++) { if (pts[i].th > Math.PI * 0.95 && pts[i].th < Math.PI * 1.05 && pts[i].mode === "free") { out.push([pts[i].s, "Loop", 26]); break; } }
+    // the first big drop
+    var top = 0, topS = 0; pts.forEach(function (p) { if (p.y > top) { top = p.y; topS = p.s; } });
+    for (var j = 0; j < pts.length; j++) { if (pts[j].s > topS && pts[j].th < -0.6 && pts[j].mode === "free") { out.push([pts[j].s + 10, "The drop", -26]); break; } }
+    return out;
   }
   function fitTrack(pts, pad) {
     var x0 = 1e9, x1 = -1e9, y1 = 0;
@@ -246,6 +270,7 @@
     say: function (st) {
       if (st.mode === "lift") return "Click-clack... the chain pulls you up the lift hill";
       if (st.mode === "brake") return "Magnetic brakes slow the train, no touching parts";
+      if (st.rolledBack) return "Rolling back! Not enough energy to make it";
       return feel(st.G);
     },
     verdict: function (p, r) {
@@ -463,7 +488,7 @@
 
   /* ---------- swing ride ---------- */
   RIDES.swing = {
-    key: "swing", name: "Swing Ride", emoji: "🔄", blurb: "Why the seats fly outward",
+    key: "swing", name: "Swing Ride", emoji: "🎪", blurb: "Why the seats fly outward",
     intro: "Set how fast it spins and how long the chains are. Watch the swings fly out.",
     params: [
       { id: "rpm", label: "Spin speed", min: 4, max: 18, step: 1, def: 10, unit: "turns per minute" },
@@ -672,7 +697,22 @@
   var S = { key: null, p: null, st: null, run: false, raf: 0, last: 0, paused: false, onEnd: null, cv: null, c: null };
   function defaults(key) { var o = {}; RIDES[key].params.forEach(function (q) { o[q.id] = q.def; }); return o; }
   function attach(canvas) { S.cv = canvas; S.c = canvas.getContext("2d"); }
-  function frame() { if (!S.c || !S.st) return; S.c.setTransform(S.cv.width / W, 0, 0, S.cv.height / H, 0, 0); RIDES[S.key].draw(S.c, S.st); }
+  function frame() {
+    if (!S.c || !S.st) return; S.c.setTransform(S.cv.width / W, 0, 0, S.cv.height / H, 0, 0); RIDES[S.key].draw(S.c, S.st);
+    if (S.hl) {   // the walkthrough's spotlight on one part of the screen
+      var h = S.hl, c = S.c; c.save();
+      c.fillStyle = "rgba(15,23,42,.55)"; c.beginPath(); c.rect(0, 0, W, H); c.rect(h.x + h.w, h.y, -h.w, h.h); c.fill("evenodd");
+      c.strokeStyle = "#ffd43b"; c.lineWidth = 4; rr(c, h.x, h.y, h.w, h.h, 12); c.stroke();
+      if (h.text) {
+        c.font = "800 16px Inter, sans-serif"; var lines = h.text.split("\n"), tw = 0; lines.forEach(function (l) { tw = Math.max(tw, c.measureText(l).width); });
+        var bw = tw + 28, bh = 18 + lines.length * 22, bx = Math.max(10, Math.min(W - bw - 10, h.x + h.w / 2 - bw / 2)), by = h.y + h.h + 12 + bh > H - 6 ? h.y - bh - 12 : h.y + h.h + 12;
+        rr(c, bx, by, bw, bh, 12); c.fillStyle = "#ffd43b"; c.fill(); c.fillStyle = "#0f172a";
+        lines.forEach(function (l, i) { c.fillText(l, bx + 14, by + 26 + i * 22); });
+      }
+      c.restore();
+    }
+    if (S.onFrame) S.onFrame(S.st, S.key);
+  }
   function load(key, p) { stop(); S.key = key; S.p = p || defaults(key); S.st = RIDES[key].init(S.p); frame(); }
   function loop(now) {
     if (!S.run) return;
@@ -692,6 +732,8 @@
     rides: RIDES, order: ORDER, defaults: defaults, attach: attach, load: load, play: play, stop: stop, check: check,
     pause: function () { S.paused = true; }, resume: function () { S.paused = false; S.last = performance.now(); },
     isRunning: function () { return S.run && !S.paused; }, state: function () { return S; },
-    onEnd: function (f) { S.onEnd = f; }, redraw: frame
+    onEnd: function (f) { S.onEnd = f; }, redraw: frame,
+    onFrame: function (f) { S.onFrame = f; }, highlight: function (h) { S.hl = h; frame(); },
+    analyze: function (key, p) { return RIDES[key].analyze(p); }
   };
 })();
