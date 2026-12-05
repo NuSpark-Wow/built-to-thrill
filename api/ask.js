@@ -53,6 +53,7 @@ OTHER FIELDS (lectures only):
 - "surprising": one surprising, true fact (1-2 sentences).
 - "misconception": one common misconception about rides and the truth (1-2 sentences), or "".
 - "image_query": 2-4 plain, literal search words for a real photo of the ride or part (for example "roller coaster loop", "ferris wheel"), or "" if a photo would not help.
+- "ai_image": a picture description for a separate picture AI that makes ONE realistic image of the ride or part, or "" if a picture would not help. Write 1-3 sentences: the exact ride or part, the most revealing view (for example a realistic close-up of the coaster wheels gripping the track, or a cutaway of the launch system), the amusement park setting, and natural daylight. Photorealistic and in full natural color, accurate, no people's faces up close, no park names, brand names or logos, and NO text, labels, letters or numbers in the picture. If the learner attached a photo, describe a realistic image of the same kind of ride or part they showed.
 - "deeper": exactly 3 smart follow-up questions about rides and their engineering.
 - "guest": a GUEST EXPERT from a different field who drops in with a fresh angle on the same ride. "field" is the guest's field (for example "Physicist", "Ride Safety Inspector", "Neuroscientist", "Materials Engineer", "Park Historian"). "text" is what the guest says: 2-3 sentences in first person.
 
@@ -116,7 +117,7 @@ const LECTURE_TOOL = {
     title: { type: "string" },
     answer: { type: "array", items: { type: "object", properties: { heading: { type: "string" }, text: { type: "string" } } } },
     terms: { type: "array", items: { type: "object", properties: { word: { type: "string" }, meaning: { type: "string" } } } },
-    surprising: { type: "string" }, misconception: { type: "string" }, image_query: { type: "string" },
+    surprising: { type: "string" }, misconception: { type: "string" }, image_query: { type: "string" }, ai_image: { type: "string" },
     guest: { type: "object", properties: { field: { type: "string" }, text: { type: "string" } } },
     deeper: { type: "array", items: { type: "string" } }
   }, required: ["type", "title", "answer"] }
@@ -290,7 +291,7 @@ function cleanSvg(svg) {
 }
 
 async function safetyCheck(question, lec) {
-  const text = [lec.title, ...lec.answer.map(a => a.text), lec.surprising, lec.misconception, lec.image_query].join("\n");
+  const text = [lec.title, ...lec.answer.map(a => a.text), lec.surprising, lec.misconception, lec.image_query, lec.ai_image].join("\n");
   const data = await anthropic({
     model: CHECK_MODEL, max_tokens: 20, thinking: { type: "disabled" },
     system: "You review content for a general-audience educational website for adults. Reply with exactly one word: SAFE or UNSAFE. UNSAFE only for sexual content, step-by-step instructions that could cause serious harm (weapons, drugs, hacking, dangerous chemistry), hate or harassment, or encouragement of self-harm. Normal education about history, war, medicine, the body, science, money, politics or religion explained neutrally is SAFE.",
